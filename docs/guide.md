@@ -26,7 +26,7 @@ Across the app, other errors can happen, such as Discover rows failing to load o
 
 ## Notifications
 
-Turn them on under Settings, on each device that should get them. You'll hear when a download finishes, fails or needs manual intervention in Lidarr, even when the app is closed. Tapping a notification opens Activity.
+Turn them on under Settings, on each device that should get them. You'll hear when a download finishes, fails or needs manual intervention in Lidarr, even when the app is closed. Tapping a notification opens Activity. They show the album's cover, except on iPhone and iPad, which always show the app's icon.
 
 - They need HTTPS. On iPhone and iPad, they also need the app to be [on your home screen](#installing-the-webapp).
 - Lidarr is checked every 30 seconds, but only while at least one device has them on.

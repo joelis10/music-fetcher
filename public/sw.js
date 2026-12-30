@@ -54,16 +54,31 @@ self.addEventListener('push', (event) => {
     notice = event.data.json()
   } catch {}
   event.waitUntil(
-    self.registration.showNotification(notice.title ?? 'Music Fetcher', {
-      body: notice.body,
-      tag: notice.tag,
-      renotify: Boolean(notice.tag), // Make a sound for a replacement too: it's news.
-      icon: '/icon-192.png',
-      badge: '/badge-96.png',
-      data: { url: notice.url ?? '/activity' },
-    }),
+    coverIcon(notice.cover).then((icon) =>
+      self.registration.showNotification(notice.title ?? 'Music Fetcher', {
+        body: notice.body,
+        tag: notice.tag,
+        renotify: Boolean(notice.tag), // Make a sound for a replacement too: it's news.
+        icon: icon ?? '/icon-192.png',
+        badge: '/badge-96.png',
+        data: { url: notice.url ?? '/activity' },
+      }),
+    ),
   )
 })
+
+/** The cover itself rather than its address, so a missing or slow one can be swapped for the app's icon. */
+async function coverIcon(path) {
+  if (!path) return
+  try {
+    const response = await fetch(path, { signal: AbortSignal.timeout(5000) })
+    if (!response.ok) return
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    let text = ''
+    for (const byte of bytes) text += String.fromCharCode(byte)
+    return `data:${response.headers.get('content-type')};base64,${btoa(text)}`
+  } catch {} // Offline or too slow.
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()

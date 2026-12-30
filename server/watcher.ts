@@ -5,6 +5,8 @@ export interface Notice {
   body: string
   /** A newer notice with the same tag replaces an older one. */
   tag: string
+  /** The album it's about, if it's a single one. */
+  album?: string
 }
 
 /** Where the last check left off. Kept with the account, so nothing is missed or repeated after a restart. */
@@ -49,7 +51,7 @@ function notice(
   if (!items.length) return []
   const [{ album, title, artist }] = items
   if (items.length > 1) return [{ title: many(items.length), body: names(items), tag: `${kind}-several` }]
-  return [{ title: one(title), body: [artist, detail].filter(Boolean).join(' · '), tag: album }]
+  return [{ title: one(title), body: [artist, detail].filter(Boolean).join(' · '), tag: album, album }]
 }
 
 /** What to tell people about, given everything in Lidarr's history since `before.date`. */

@@ -82,6 +82,10 @@ export function load(key: string, findUrl: () => Promise<string | undefined>): P
   return work
 }
 
+export const COVERS = 'https://coverartarchive.org'
+export const groupCover = (id: string, size: ImageSize) =>
+  load(`cover:${id}:${size}`, async () => `${COVERS}/release-group/${id}/front-${size}`)
+
 export async function send(res: Response, image: Promise<Buffer | undefined>) {
   let data: Buffer | undefined
   try {

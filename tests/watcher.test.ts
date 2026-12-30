@@ -15,7 +15,7 @@ const titles = (result: { notices: { title: string }[] }) => result.notices.map(
 test('a finished download is reported once, even within the same second as the last event', () => {
   const history = [event(1, 0, 'imported', 'old'), event(2, 0, 'imported')]
   const first = check(start(), history, [], START + 5000)
-  assert.deepEqual(first.notices, [{ title: 'Album a is ready', body: 'Someone · Added to your library', tag: 'a' }])
+  assert.deepEqual(first.notices, [{ title: 'Album a is ready', body: 'Someone · Added to your library', tag: 'a', album: 'a' }])
   assert.deepEqual(first.after.ids, [1, 2])
   assert.deepEqual(titles(check(first.after, history, [], START + 35_000)), [])
 })
@@ -25,6 +25,7 @@ test('several at once share a notification', () => {
   const [notice, ...rest] = check(start(), history, [], START + 9000).notices
   assert.equal(rest.length, 0)
   assert.deepEqual([notice.title, notice.body], ['5 albums are ready', 'Album a, Album b, Album c, and 2 more'])
+  assert.equal(notice.album, undefined)
 })
 
 test('a failure is only reported if no other copy is found', () => {

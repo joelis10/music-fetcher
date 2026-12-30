@@ -3,11 +3,14 @@ import { sendNotification, type PushSubscription } from 'web-push'
 import type { PushSettings } from '../shared/types.ts'
 import { dropPush, pushKeys, pushSubscriptions, readAccount, saveProgress, savePush } from './account.ts'
 import { tokenOf } from './auth.ts'
-import { HttpError, inBackground, sleep } from './http.ts'
+import { HttpError, inBackground, sleep, within } from './http.ts'
+import * as images from './images.ts'
+import * as items from './items.ts'
 import * as lidarr from './lidarr.ts'
 import { describeError, log } from './log.ts'
 import { begin, check, type Notice } from './watcher.ts'
 
+const MBID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const CHECK_MS = 30_000
 /** Push services want a contact for the app sending. Apple refuses made-up ones. */
 const SUBJECT = 'https://github.com/joelis10/music-fetcher'
@@ -23,12 +26,13 @@ function parse(body: any): PushSubscription {
 }
 
 /** Whether the push service took it. A device that has unsubscribed is forgotten. */
-async function send(subscription: PushSubscription, notice: Notice): Promise<boolean> {
+async function send(subscription: PushSubscription, { album, ...notice }: Notice): Promise<boolean> {
+  const cover = album && items.cover(album, 250)
   const { publicKey, privateKey } = pushKeys()
   const service = new URL(subscription.endpoint).hostname
   for (let attempt = 1; ; attempt++) {
     try {
-      await sendNotification(subscription, JSON.stringify({ ...notice, url: '/activity' }), {
+      await sendNotification(subscription, JSON.stringify({ ...notice, cover, url: '/activity' }), {
         vapidDetails: { subject: SUBJECT, publicKey, privateKey },
         TTL: 86_400,
         urgency: 'high', // Android holds others back while the phone is idle.
@@ -52,6 +56,28 @@ async function send(subscription: PushSubscription, notice: Notice): Promise<boo
   }
 }
 
+const COVER_WAIT_MS = 45_000
+
+/**
+ * Keeps the album only if its cover is on this server. Covers can take 20 seconds to arrive the first
+ * time, and a phone won't wait that long to show a notification.
+ */
+async function withCover({ album, ...notice }: Notice): Promise<Notice> {
+  // A download Lidarr can't match has no album ID.
+  if (!album || !MBID.test(album)) return notice
+  const giveUp = Date.now() + COVER_WAIT_MS
+  const load = async () => {
+    while (Date.now() < giveUp) {
+      try {
+        return await images.groupCover(album, 250)
+      } catch {
+        await sleep(4000) // The host is often overloaded for a moment.
+      }
+    }
+  }
+  return (await within(load(), COVER_WAIT_MS)) ? { ...notice, album } : notice
+}
+
 async function checkDownloads() {
   const subscriptions = pushSubscriptions()
   if (!subscriptions.length || !lidarr.enabled()) return
@@ -62,7 +88,12 @@ async function checkDownloads() {
   // Saved first: a crash while sending should lose a notification rather than repeat it forever.
   if (JSON.stringify(after) !== JSON.stringify(before)) saveProgress(after)
   for (const notice of notices) log(`Notifying ${subscriptions.length} device${subscriptions.length > 1 ? 's' : ''}: ${notice.title}`)
-  await Promise.all(subscriptions.flatMap((s) => notices.map((notice) => send(s, notice))))
+  await Promise.all(
+    notices.map(async (notice) => {
+      const ready = await withCover(notice)
+      await Promise.all(subscriptions.map((s) => send(s, ready)))
+    }),
+  )
 }
 
 /** Lidarr can't reach us without being set up to, so ask it. Does nothing until someone turns notifications on. */

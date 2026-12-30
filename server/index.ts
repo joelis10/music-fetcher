@@ -135,21 +135,18 @@ app.get('/api/open', async (req, res) => {
   res.json(await spotify.open(String(req.query.link ?? '').slice(0, 2000)))
 })
 
-const caa = 'https://coverartarchive.org'
 function imageSize(value: unknown): images.ImageSize {
   const size = Number(value)
   if (size !== 250 && size !== 500) throw new HttpError('Unknown size', 400)
   return size
 }
-const groupCover = (id: string, size: images.ImageSize) =>
-  images.load(`cover:${id}:${size}`, async () => `${caa}/release-group/${id}/front-${size}`)
 const releaseCover = (id: string, image: string) =>
-  images.load(`cover:${id}:${image}`, async () => `${caa}/release/${id}/${image}-250.jpg`)
+  images.load(`cover:${id}:${image}`, async () => `${images.COVERS}/release/${id}/${image}-250.jpg`)
 const artistPhoto = (name: string, size: images.ImageSize) =>
   images.load(`artist:${deezer.normalize(name) || name}:${size}`, () => deezer.artistImage(name, size))
 
 app.get('/api/cover/release-group/:mbid/:size', (req, res) => {
-  return images.send(res, groupCover(mbid(req), imageSize(req.params.size)))
+  return images.send(res, images.groupCover(mbid(req), imageSize(req.params.size)))
 })
 app.get('/api/cover/release/:mbid/:image', (req, res) => {
   if (!/^\d{1,20}$/.test(req.params.image)) throw new HttpError('Not an image ID', 400)
@@ -407,7 +404,7 @@ function warmImage(path: string) {
   const url = new URL(path, 'http://localhost')
   const [, , , kind, id, detail] = url.pathname.split('/')
   if (url.pathname === '/api/artist-image') return artistPhoto(url.searchParams.get('name')!, imageSize(url.searchParams.get('size')))
-  return kind === 'release' ? releaseCover(id, detail) : groupCover(id, imageSize(detail))
+  return kind === 'release' ? releaseCover(id, detail) : images.groupCover(id, imageSize(detail))
 }
 
 /**
