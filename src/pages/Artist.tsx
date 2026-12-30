@@ -169,7 +169,6 @@ function Actions({ artist }: { artist: ArtistDetail }) {
   }
   return (
     <div className="actions">
-      {artist.ignored && <IgnoredBadge />}
       <button className="button" onClick={() => setConfirming(true)}>
         Request everything
       </button>
@@ -195,6 +194,7 @@ export function Artist() {
     <div className="page">
       <header className="hero">
         {artist ? <Artwork src={artist.image} name={artist.name} round eager /> : <span className="artwork round" />}
+        {artist?.ignored && <IgnoredBadge />}
         <div className="about">
           <h1 title={artist?.name}>{artist?.name ?? 'Loading…'}</h1>
           {artist?.disambiguation && <p>{artist.disambiguation}</p>}

@@ -18,7 +18,6 @@ function Actions({ album }: { album: AlbumItem }) {
   return (
     <div className="actions">
       <StatusBadge status={album.status} />
-      {album.ignored && album.status === 'none' && <IgnoredBadge />}
       {album.status === 'none' && (
         <button className="button" disabled={pending} onClick={() => request.mutate('request')}>
           {pending ? 'Requesting…' : 'Request album'}
@@ -116,6 +115,7 @@ export function Album() {
     <div className="page">
       <header className="hero">
         {album ? <Artwork src={album.cover} name={album.title} eager /> : <span className="artwork" />}
+        {album?.ignored && album.status === 'none' && <IgnoredBadge />}
         <div className="about">
           <h1 title={album?.title}>{album?.title ?? 'Loading…'}</h1>
           {album && (

@@ -73,7 +73,7 @@ export function IgnoreButton(props: { kind: 'album' | 'artist'; mbid: string; na
   const { kind, mbid, name, ignored } = props
   const change = useIgnore(kind, mbid, name)
   return (
-    <button className={`button ${ignored ? 'quiet' : 'danger'}`} disabled={change.isPending} onClick={() => change.mutate(!ignored)}>
+    <button className="button danger" disabled={change.isPending} onClick={() => change.mutate(!ignored)}>
       {ignored ? 'Stop ignoring' : `Ignore ${kind}`}
     </button>
   )
@@ -116,8 +116,9 @@ export function ArtistCard({ artist }: { artist: ArtistItem }) {
       <Link to={to} state={{ artist }} className="card-link">
         <Artwork src={artist.image} name={artist.name} round />
         <strong>{artist.name}</strong>
-        {artist.ignored ? <small>Ignored</small> : artist.inLibrary ? <small className="owned">In library</small> : <small>{artist.disambiguation}</small>}
+        {artist.inLibrary ? <small className="owned">In library</small> : <small>{artist.disambiguation}</small>}
       </Link>
+      {artist.ignored && <IgnoredBadge />}
     </article>
   )
 }
