@@ -21,6 +21,7 @@ import * as deezer from './deezer.ts'
 import * as discover from './discover.ts'
 import { DiskPool } from './disk.ts'
 import { HttpError, inBackground, persistTo, sleep, within } from './http.ts'
+import { ignore, isIgnored, stopIgnoring, type Kind } from './ignored.ts'
 import * as images from './images.ts'
 import * as items from './items.ts'
 import * as lastfm from './lastfm.ts'
@@ -199,6 +200,7 @@ app.get('/api/artist/:mbid', async (req, res) => {
     years: span?.begin ? `${span.begin.slice(0, 4)}–${span.end?.slice(0, 4) ?? (span.ended ? '?' : '')}` : undefined,
     genres: topGenres(mb, li),
     inLibrary: Boolean(owned),
+    ignored: isIgnored('artist', id),
     monitored: owned?.monitored ?? false,
     owned: await items.albums((have ?? []).map((a) => ({ ...a, artistMbid: id }))),
   } satisfies ArtistDetail)
@@ -305,6 +307,20 @@ app.post('/api/artist/:mbid/request', async (req, res) => {
   const monitor = req.body?.monitor
   if (monitor !== 'all' && monitor !== 'future') throw new HttpError('monitor must be "all" or "future"', 400)
   await lidarr.requestArtist(mbid(req), monitor)
+  res.json({ ok: true })
+})
+
+function ignoredKind(req: Request): Kind {
+  const { kind } = req.params
+  if (kind !== 'album' && kind !== 'artist') throw new HttpError('Not found', 404)
+  return kind
+}
+app.post('/api/ignored/:kind/:mbid', (req, res) => {
+  ignore(ignoredKind(req), mbid(req), String(req.body?.name ?? '').slice(0, 300))
+  res.json({ ok: true })
+})
+app.delete('/api/ignored/:kind/:mbid', (req, res) => {
+  stopIgnoring(ignoredKind(req), mbid(req))
   res.json({ ok: true })
 })
 

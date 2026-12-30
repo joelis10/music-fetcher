@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { AlbumItem, AlbumStatus, ArtistItem } from '../../shared/types.ts'
-import { useAlbumRequest, type ApiError } from '../api.ts'
+import { useAlbumRequest, useIgnore, type ApiError } from '../api.ts'
 import { isFamiliar, isOpening, remember, useSeen } from '../seen.ts'
 import { Details } from './Details.tsx'
 import { Icon, type IconName } from './Icon.tsx'
@@ -61,18 +61,39 @@ export function StatusBadge({ status }: { status: AlbumStatus }) {
   )
 }
 
+export const IgnoredBadge = () => (
+  <span className="badge ignored">
+    <Icon name="ignored" />
+    Ignored
+  </span>
+)
+
+/** Next to the request buttons. `name` is also kept in the server's list. */
+export function IgnoreButton(props: { kind: 'album' | 'artist'; mbid: string; name: string; ignored: boolean }) {
+  const { kind, mbid, name, ignored } = props
+  const change = useIgnore(kind, mbid, name)
+  return (
+    <button className={`button ${ignored ? 'quiet' : 'danger'}`} disabled={change.isPending} onClick={() => change.mutate(!ignored)}>
+      {ignored ? 'Stop ignoring' : `Ignore ${kind}`}
+    </button>
+  )
+}
+
 export function AlbumCard({ album, showArtist = true }: { album: AlbumItem; showArtist?: boolean }) {
   const request = useAlbumRequest(album)
   const detail = [album.date?.slice(0, 4), album.type !== 'Album' && album.type].filter(Boolean).join(' · ')
+  const ignored = album.ignored && album.status === 'none'
   return (
-    <article className="card">
+    <article className={`card ${ignored ? 'is-ignored' : ''}`}>
       <Link to={`/album/${album.mbid}`} state={{ album }} className="card-link">
         <Artwork src={album.cover} name={album.title} />
         <strong>{album.title}</strong>
         {showArtist && <span>{album.artist}</span>}
         {detail && <small>{detail}</small>}
       </Link>
-      {album.status === 'none' ? (
+      {ignored ? (
+        <IgnoredBadge />
+      ) : album.status === 'none' ? (
         <button
           className={`quick ${request.isPending ? 'busy' : ''}`}
           disabled={request.isPending}
@@ -91,11 +112,11 @@ export function AlbumCard({ album, showArtist = true }: { album: AlbumItem; show
 export function ArtistCard({ artist }: { artist: ArtistItem }) {
   const to = artist.mbid ? `/artist/${artist.mbid}` : `/search?q=${encodeURIComponent(artist.name)}`
   return (
-    <article className="card artist-card">
+    <article className={`card artist-card ${artist.ignored ? 'is-ignored' : ''}`}>
       <Link to={to} state={{ artist }} className="card-link">
         <Artwork src={artist.image} name={artist.name} round />
         <strong>{artist.name}</strong>
-        {artist.inLibrary ? <small className="owned">In library</small> : <small>{artist.disambiguation}</small>}
+        {artist.ignored ? <small>Ignored</small> : artist.inLibrary ? <small className="owned">In library</small> : <small>{artist.disambiguation}</small>}
       </Link>
     </article>
   )

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import type { AlbumItem, ArtistAlbums, ArtistDetail, ArtistItem, TopTrack } from '../../shared/types.ts'
 import { api, PREVIEW_GC, useArtistRequest } from '../api.ts'
-import { AlbumCard, ArtistCard, Artwork, Grid, Placeholders, Problem, Shelf } from '../components/Cards.tsx'
+import { AlbumCard, ArtistCard, Artwork, Grid, IgnoreButton, IgnoredBadge, Placeholders, Problem, Shelf } from '../components/Cards.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PreviewButton } from '../components/Preview.tsx'
 
@@ -169,9 +169,11 @@ function Actions({ artist }: { artist: ArtistDetail }) {
   }
   return (
     <div className="actions">
+      {artist.ignored && <IgnoredBadge />}
       <button className="button" onClick={() => setConfirming(true)}>
         Request everything
       </button>
+      <IgnoreButton kind="artist" mbid={artist.mbid} name={artist.name} ignored={Boolean(artist.ignored)} />
       <button className="button quiet" disabled={request.isPending} onClick={() => request.mutate('future')}>
         {request.isPending ? 'Following…' : 'Follow new releases'}
       </button>

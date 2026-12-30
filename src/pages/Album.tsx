@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import type { AlbumDetail, AlbumItem, Track } from '../../shared/types.ts'
 import { api, PREVIEW_GC, useAlbumRequest } from '../api.ts'
-import { Artwork, Problem, StatusBadge } from '../components/Cards.tsx'
+import { Artwork, IgnoreButton, IgnoredBadge, Problem, StatusBadge } from '../components/Cards.tsx'
 import { Confirm } from '../components/Confirm.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PreviewButton } from '../components/Preview.tsx'
@@ -18,10 +18,20 @@ function Actions({ album }: { album: AlbumItem }) {
   return (
     <div className="actions">
       <StatusBadge status={album.status} />
+      {album.ignored && album.status === 'none' && <IgnoredBadge />}
       {album.status === 'none' && (
         <button className="button" disabled={pending} onClick={() => request.mutate('request')}>
           {pending ? 'Requesting…' : 'Request album'}
         </button>
+      )}
+      {album.ignored === 'artist' ? (
+        <p className="ignored-artist">
+          Ignored because you’re ignoring <Link to={`/artist/${album.artistMbid}`}>{album.artist}</Link>.
+        </p>
+      ) : (
+        (album.ignored || album.status === 'none') && (
+          <IgnoreButton kind="album" mbid={album.mbid} name={album.title} ignored={Boolean(album.ignored)} />
+        )
       )}
       {(album.status === 'wanted' || album.status === 'partial') && (
         <button className="button quiet" disabled={pending} onClick={() => (album.status === 'partial' ? setConfirming(true) : request.mutate('request'))}>

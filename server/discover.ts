@@ -1,6 +1,7 @@
 import type { Row } from '../shared/types.ts'
 import { config } from './config.ts'
 import { HttpError } from './http.ts'
+import { isIgnored, whyIgnored } from './ignored.ts'
 import * as items from './items.ts'
 import * as lidarr from './lidarr.ts'
 import * as listenbrainz from './listenbrainz.ts'
@@ -17,11 +18,13 @@ export function limitPerArtist<T extends { artistMbid?: string; artist: string }
   })
 }
 
+const notIgnored = (albums: items.BareAlbum[]) => albums.filter((a) => !whyIgnored(a))
+
 const albumRow = async (title: string, source: string, raw: items.BareAlbum[], perArtist = 1): Promise<Row> => ({
   kind: 'albums',
   title,
   source,
-  items: (await items.albums(limitPerArtist(raw, perArtist))).slice(0, 24),
+  items: (await items.albums(limitPerArtist(notIgnored(raw), perArtist))).slice(0, 24),
 })
 
 /** In page order. The preferred service leads and gets more rows; the other one still gets a say. */
@@ -57,7 +60,7 @@ function rows(): Record<string, () => Promise<Row>> {
       source: 'ListenBrainz',
       items: await items.artists(
         (await listenbrainz.trendingArtists())
-          .filter((a) => a.artist_mbid)
+          .filter((a) => a.artist_mbid && !isIgnored('artist', a.artist_mbid))
           .slice(0, 20)
           .map((a) => ({ mbid: a.artist_mbid, name: a.artist_name })),
       ),
@@ -101,6 +104,6 @@ export async function genre(tag: string): Promise<Row> {
     kind: 'albums',
     title: tag,
     source: 'MusicBrainz + ListenBrainz',
-    items: await items.albums(limitPerArtist(groups.map(items.fromMusicBrainz), 2).slice(0, 60)),
+    items: await items.albums(limitPerArtist(notIgnored(groups.map(items.fromMusicBrainz)), 2).slice(0, 60)),
   }
 }

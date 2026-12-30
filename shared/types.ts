@@ -10,6 +10,8 @@ export interface AlbumItem {
   type?: string
   cover: string
   status: AlbumStatus
+  /** Left out of Discover, either by itself or along with its artist. */
+  ignored?: 'album' | 'artist'
   /** Why it's suggested, on personal rows. Shown on the album's page. */
   reasons?: string[]
 }
@@ -21,6 +23,8 @@ export interface ArtistItem {
   disambiguation?: string
   image: string
   inLibrary: boolean
+  /** Left out of Discover, along with their albums. */
+  ignored?: boolean
 }
 
 export type Row = { /** Still being worked out; ask again. */ pending?: boolean } & (

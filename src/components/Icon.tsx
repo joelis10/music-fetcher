@@ -9,6 +9,7 @@ const paths = {
   library: 'M4 4v16M8 8v12M12 6v14m4-14 4 14',
   info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 8v5m0-8v.010',
   warning: 'M12 4 2.500 20h19L12 4Zm0 6v4.500m0 2.500v.010',
+  ignored: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM5.700 5.700l12.600 12.600',
   close: 'm6 6 12 12M18 6 6 18',
 }
 const filled = {

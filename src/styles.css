@@ -101,6 +101,9 @@ main > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.25rem;
 .badge.available, .badge.partial { background: var(--sage); }
 .badge.downloading { background: var(--accent); }
 
+.badge.ignored { background: var(--line); color: var(--text); }
+.is-ignored .card-link { opacity: 0.45; filter: grayscale(1); }
+
 .artwork img.new { transition: opacity 0.3s ease-out; }
 .artwork img.waiting { opacity: 0; }
 
@@ -138,6 +141,7 @@ main > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.25rem;
 .actions .badge { font-size: 0.9375rem; padding: 0.5rem 0.875rem 0.5rem 0.625rem; }
 .button { min-height: 2.875rem; padding: 0 1.25rem; border: 0; border-radius: 0.75rem; background: var(--accent); color: var(--ground); font-weight: 700; justify-self: start; }
 .button.quiet { background: var(--raised); color: var(--text); font-weight: 600; }
+.button.danger { background: #f05050; color: #1a0a0a; }
 .button:disabled { opacity: 0.6; }
 .tracks li { display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; padding-block: 0.25rem; border-bottom: 1px solid var(--raised); }
 .track-number { min-width: 1.75rem; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -255,6 +259,7 @@ main > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.25rem;
   .card-link:hover strong, .hero p a:hover { text-decoration: underline; text-underline-offset: 0.15em; }
   .genres a:hover, .button.quiet:hover:enabled { background: var(--line); }
   .button:not(.quiet):hover:enabled, .quick:hover { background: color-mix(in oklab, var(--accent), white 25%); }
+  .button.danger:hover:enabled { background: #f57373; }
   nav a:hover { color: var(--text); }
 }
 

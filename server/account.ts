@@ -1,9 +1,8 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto'
-import { chownSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import path from 'node:path'
+import { readFileSync, statSync } from 'node:fs'
 import { generateVAPIDKeys, type PushSubscription } from 'web-push'
 import type { Theme } from '../shared/types.ts'
-import { config } from './config.ts'
+import { dataFile, writeData } from './files.ts'
 import { HttpError } from './http.ts'
 import type { Progress } from './watcher.ts'
 
@@ -26,7 +25,7 @@ export const SESSION_MS = 90 * 86_400_000
 const RENEW_AFTER_MS = 86_400_000
 const MAX_SESSIONS = 50
 export const MIN_PASSWORD = 8
-const file = () => path.join(config.dataDir, 'account.json')
+const file = () => dataFile('account.json')
 
 let known: { stamp: string; account: Account } | undefined
 
@@ -48,23 +47,7 @@ export function readAccount(): Account | undefined {
   }
 }
 
-function writeAccount(account: Account) {
-  const temporary = `${file()}.${process.pid}.tmp`
-  try {
-    mkdirSync(config.dataDir, { recursive: true })
-    writeFileSync(temporary, JSON.stringify(account, null, 2), { mode: 0o600 })
-    // `docker exec` can run as root, and the server still has to be able to read the file.
-    if (process.getuid?.() === 0) {
-      const { uid, gid } = statSync(config.dataDir)
-      chownSync(temporary, uid, gid)
-    }
-    renameSync(temporary, file())
-  } catch (error) {
-    rmSync(temporary, { force: true })
-    console.error(`Can't write ${file()}: ${(error as Error).message}`)
-    throw new HttpError("Can't save the account. Check that the server can write to its data folder.", 503)
-  }
-}
+const writeAccount = (account: Account) => writeData('account.json', account, 'the account')
 
 // ---- Passwords -----------------------------------------------------------------------------
 

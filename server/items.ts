@@ -1,4 +1,5 @@
 import type { AlbumItem, ArtistItem } from '../shared/types.ts'
+import { isIgnored, whyIgnored } from './ignored.ts'
 import * as lidarr from './lidarr.ts'
 import { normalize } from './deezer.ts'
 import type { ImageSize } from './images.ts'
@@ -30,6 +31,7 @@ export async function albums(items: BareAlbum[]): Promise<AlbumItem[]> {
     ...i,
     cover: i.cover ?? cover(i.mbid),
     status: lib.albums.get(i.mbid)?.status ?? 'none',
+    ignored: whyIgnored(i),
   }))
 }
 
@@ -39,6 +41,7 @@ export async function artists(items: BareArtist[]): Promise<ArtistItem[]> {
     ...i,
     image: artistImage(i.name),
     inLibrary: Boolean(i.mbid && lib.artists.has(i.mbid)),
+    ignored: isIgnored('artist', i.mbid),
   }))
 }
 

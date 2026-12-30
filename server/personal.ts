@@ -1,6 +1,7 @@
 import { config } from './config.ts'
 import { normalize } from './deezer.ts'
 import { cached, within } from './http.ts'
+import { isIgnored, whyIgnored } from './ignored.ts'
 import type { BareAlbum } from './items.ts'
 import * as lastfm from './lastfm.ts'
 import * as lidarr from './lidarr.ts'
@@ -118,7 +119,7 @@ async function similar(source: SourceId, seed: Artist): Promise<Artist[]> {
           (await lastfm.similarArtists(seed.name)).map((a) => ({ mbid: a.mbid, name: a.name, weight: Number(a.match) })),
         )
       : (await listenbrainz.similarArtists(seed.mbid)).map((a) => ({ mbid: a.artist_mbid, name: a.name, weight: a.score }))
-  return scaled(found.filter((a) => a.mbid !== seed.mbid)).slice(0, 30)
+  return scaled(found.filter((a) => a.mbid !== seed.mbid && !isIgnored('artist', a.mbid))).slice(0, 30)
 }
 
 // ---- Albums ----------------------------------------------------------------------------------
@@ -146,14 +147,14 @@ export async function bestKnown(artist: Artist): Promise<BareAlbum[]> {
   return listenbrainz.topAlbums(artist.mbid)
 }
 
-/** Each artist's best-known albums that you don't have and haven't requested. */
+/** Each artist's best-known albums that you don't have, haven't requested and don't ignore. */
 async function missingAlbums(artists: Artist[], perArtist: number): Promise<BareAlbum[]> {
   const statuses = lidarr.enabled() ? (await lidarr.library()).albums : undefined
   const lists = await each(artists, bestKnown)
   return interleave(
     lists.map((albums = [], i) =>
       albums
-        .filter((a) => (statuses?.get(a.mbid)?.status ?? 'none') === 'none')
+        .filter((a) => (statuses?.get(a.mbid)?.status ?? 'none') === 'none' && !whyIgnored(a))
         .slice(0, perArtist)
         .map((a) => ({ ...a, reasons: artists[i].reasons })),
     ),

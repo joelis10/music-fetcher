@@ -1,7 +1,7 @@
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister'
 import { QueryClient, useMutation, useQueryClient } from '@tanstack/react-query'
 import { removeOldestQuery, type PersistQueryClientOptions } from '@tanstack/react-query-persist-client'
-import type { AlbumItem, AlbumStatus, ArtistMonitor, Fact, Theme } from '../shared/types.ts'
+import type { AlbumItem, AlbumStatus, ArtistMonitor, Fact, Row, Theme } from '../shared/types.ts'
 import { toast } from './components/Toast.tsx'
 import { forgetDevice } from './notifications.ts'
 
@@ -94,6 +94,37 @@ export function useAlbumRequest(album: AlbumItem) {
     },
     onError: (error, action) =>
       toast(`Couldn't ${action === 'request' ? 'request' : 'cancel'} ${album.title}. ${error.message}`, 'error'),
+  })
+}
+
+/** Mark an album, or an artist and their albums, everywhere they're cached. */
+function patchIgnored(data: unknown, kind: 'album' | 'artist', mbid: string, ignored: boolean): unknown {
+  if (Array.isArray(data)) return data.map((item) => patchIgnored(item, kind, mbid, ignored))
+  if (!data || typeof data !== 'object') return data
+  const next = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, patchIgnored(v, kind, mbid, ignored)]))
+  if ('status' in next) {
+    if (kind === 'album' && next.mbid === mbid) next.ignored = ignored ? 'album' : undefined
+    if (kind === 'artist' && next.artistMbid === mbid && next.ignored !== 'album') next.ignored = ignored ? 'artist' : undefined
+  } else if (kind === 'artist' && 'inLibrary' in next && next.mbid === mbid) next.ignored = ignored
+  return next
+}
+
+export function useIgnore(kind: 'album' | 'artist', mbid: string, name: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (ignored: boolean) => send(`ignored/${kind}/${mbid}`, ignored ? 'POST' : 'DELETE', { name }),
+    onSuccess: (_result, ignored) => {
+      client.setQueriesData({}, (data: unknown) => patchIgnored(data, kind, mbid, ignored))
+      for (const page of ['discover', 'genre']) {
+        // Taken out now, so it isn't still there for a moment when you go back.
+        client.setQueriesData<Row>({ queryKey: [page] }, (row) =>
+          row && ({ ...row, items: (row.items as { ignored?: unknown }[]).filter((i) => !i.ignored) } as Row),
+        )
+      }
+      for (const page of ['discover', 'genre', 'search', 'artist', 'album']) client.invalidateQueries({ queryKey: [page] })
+      toast(ignored ? `${name} won’t show up on Discover` : `No longer ignoring ${name}`)
+    },
+    onError: (error, ignored) => toast(`Couldn’t ${ignored ? 'ignore' : 'stop ignoring'} ${name}. ${error.message}`, 'error'),
   })
 }
 
