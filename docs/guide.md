@@ -1,43 +1,28 @@
 # Guide
-
-More detail than the [README](../README.md). Every setting is described in [.env.example](../.env.example).
+Every setting below is described in [.env.example](../.env.example) where applicable.
 
 ## Discover
 
-Suggestions come from the artists you play on Last.fm and ListenBrainz, and leave out albums
-you already have. `PREFERRED_SOURCE` sets which service leads: it gets four rows, and the other gets two
-further down. Until ListenBrainz has enough of your plays, it works from your Lidarr library instead.
-Opening a suggested album shows why it was picked.
-The first start takes a few minutes to look everything up. After that, rows load instantly.
+Suggestions come from the artists you play on Last.fm and ListenBrainz, excluding albums you already have. `PREFERRED_SOURCE` sets which service leads: it gets four rows, and the other gets two further down. If ListenBrainz or Last FM don't have many plays, it works from your Lidarr library instead.
+Opening a suggested album shows why it was picked to appear in that shelf. The first start can take a few minutes due to rate limits (we like to keep these free-to-use services happy), but subsequent opens and startups should be instant thanks to server and client-side caching of various items. 
 
 ## slskd
 
-Lidarr does the downloading, for example through a plugin that adds slskd as an indexer and
-download client. This app reads slskd's transfers to add file counts to Lidarr's downloads, and to show
-transfers you started in slskd yourself.
+Any slskd-related settings are optional. I added support for it because I personally use Lidarr nightly with [this plugin](https://github.com/matrix-runout/Lidarr.Plugin.Slskd) that adds it as both an indexer and download client. If you add your slskd details to Music Fetcher, it can give you a couple extra details on the transfer, such as who it's coming from.
 
 ## Spotify
 
-Paste an album, song or artist link into the search bar, and the same album or artist opens here. It needs
-no Spotify account or key. MusicBrainz is asked about the link first. If it doesn't know it, the title and
-artist are read from the link's public preview and matched by name. Without a confident match, you get
-a search instead.
+Pasting a Spotify album, artist or track link attempts to find the applicable artist or album and navigate you directly to it. It works by first asking Musicbrainz, then trying Spotify's public link preview (and matching by name), then falling back to a basic search.
 
-- **Android:** once the app is installed over HTTPS, it's in Spotify's share sheet (Share > More).
-- **iPhone:** iOS doesn't let web apps into the share sheet. Copy the link and paste it, or make a
-  Shortcut that accepts URLs from the share sheet and opens `https://your-address/open?url=` followed by
-  the Shortcut Input. That opens in the browser, not the installed app.
+Additionally, you can share directly to Music Fetcher from Spotify once it is installed as a webapp on Android. Open the share sheet in Spotify and choose Music Fetcher as the destination. iOS doesn't support this yet, so the closest you can get there is creating a new Shortcut that does similar.
 
-**Recommendations from your Spotify listening** go through ListenBrainz: connect Spotify under
-[Settings > Connect services](https://listenbrainz.org/settings/music-services/details/), then set
-`LISTENBRAINZ_USER`. Its suggestions are based on your plays once it has
-enough history. Spotify makes you reconnect every six months.
+If you use Listenbrainz, you can further tailor your recommendations by connecting it to your Spotify account. Go to [Settings > Connect services](https://listenbrainz.org/settings/music-services/details/) and make sure you set the `LISTENBRAINZ_USER` env var. Note that Spotify will require reconnecting the two every six months.
 
-## Stuck downloads
+## Stuck downloads, warnings and errors
 
-When Lidarr needs a decision, such as an album it can't match, Activity links to Lidarr's queue. The link
-uses `LIDARR_URL`, so it only works if your browser can reach that address too. The info button next to a
-problem shows the technical details.
+Sometimes Lidarr requires manual intervention, such as when you're replacing an album that already exists or if the download includes extra files it can't match. When this happens, Music Fetcher will offer a link to your Lidarr instance (using `LIDARR_URL`) to sort it out. Obviously will only work if your device can reach it from where you are. 
+
+Across the app, other errors can happen, such as Discover rows failing to load or search not working. Each error is accompanied by an info icon that lets you see more technical details so you know who to blame. 
 
 ## Logs
 
@@ -50,35 +35,35 @@ long work a progress line appears every 15 seconds with how many answers each se
 - **Discover** is refreshed once an hour in the background, and visits are answered from the server's
   copy. If a service is down, the last good results stay up. "In library" and "Requested" are not part
   of this: they come from Lidarr, and update when you request something, when a download
-  finishes, and otherwise every few minutes.
+  finishes, and otherwise every few minutes. 
 - **Images** are thumbnails (250px on cards, 500px on artist and album pages), downloaded once and kept on the server, up to `IMAGE_CACHE_MB` (1 GB by default).
 - **On your device**, the installed app keeps up to 500 images and the last Discover page, so it opens
   with content. Over plain HTTP, the browser's normal image cache is used instead.
 
-The server's cache is in `.cache`, or the `cache` volume in Docker. Deleting it is always safe.
+The server's cache is in `.cache`, or the `cache` volume in Docker. Deleting it is always safe, it'll obviously just cause things to load a bit slower on the next startup or open.
 
-## Installing it on a phone
+## Installing the webapp
 
-- **iPhone:** open it in Safari, then Share > Add to Home Screen.
-- **Android:** Chrome only offers a full install over HTTPS, so put the app behind your reverse proxy.
+- **iOS:** open it in Safari, then Share > Add to Home Screen.
+- **Android:** Chrome only offers a full install over HTTPS. When you have that setup, tap the three dots > Install / Add to Home Screen. The wording changes occasionally, but you need to make sure you choose Install and not Add Shortcut (or similar).
 
-## Your account
+## Account(s)
 
 The first time you open the app, it asks you to create an account. That's the only one there can be: after
 that, nobody else can sign up. Do it before making the app reachable from the internet, because until then
-whoever opens it first gets the account.
+whoever opens it first gets the account. 
 
-Everyone who uses the app shares its Lidarr library. For someone with their own library, run a second copy
-with its own volumes.
+It's a complex task allowing multiple users to share the app, because you'd likely have separate Lidarr / Plex / Jellyfin / whatever libraries and not want to share music between you. Therefore, the best way to handle multiple users is simply to set up a new Lidarr + Music Fetcher (+ optionally slskd) instance per user.
 
 **Forgot your password?** Choose a new one from the server. This also signs out every device.
 
 ```sh
 docker exec -it music-fetcher app password-reset
 npm run app password-reset   # without Docker
+app password-reset # should work inside the container shell
 ```
 
-Your app colours are saved to the account, so other devices use them the next time they open the app.
+Your app colours are saved to your account, so other devices use them as soon as you login.
 
 You stay signed in for 90 days after your last visit. The account is in the `data` volume, or `.data` without
 Docker. Include it in your backups, as deleting it lets a new account be created.
