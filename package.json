@@ -1,0 +1,36 @@
+{
+  "name": "music-fetcher",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "tsc --noEmit && vite build",
+    "start": "node --env-file-if-exists=.env server/index.ts",
+    "app": "node --env-file-if-exists=.env server/cli.ts",
+    "test": "node --test 'tests/*.test.ts'",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
+    "@tanstack/query-async-storage-persister": "^5.109.0",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-query-persist-client": "^5.109.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

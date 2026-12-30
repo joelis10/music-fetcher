@@ -1,0 +1,36 @@
+services:
+  music-fetcher:
+    image: ghcr.io/joelis10/music-fetcher:latest
+    # To build it from this folder instead, replace the line above with "build: ."
+    container_name: music-fetcher
+    restart: unless-stopped
+    ports:
+      - "5056:5056"
+    environment:
+      # Required. If Lidarr is on the same Docker network, its container name works as the host.
+      LIDARR_URL: ${LIDARR_URL:-http://lidarr:8686}
+      LIDARR_API_KEY: ${LIDARR_API_KEY:?Set LIDARR_API_KEY in .env}
+      # Optional. See .env.example for what each one does.
+      LIDARR_ROOT_FOLDER: ${LIDARR_ROOT_FOLDER:-}
+      LIDARR_QUALITY_PROFILE: ${LIDARR_QUALITY_PROFILE:-}
+      LIDARR_METADATA_PROFILE: ${LIDARR_METADATA_PROFILE:-}
+      SLSKD_URL: ${SLSKD_URL:-}
+      SLSKD_API_KEY: ${SLSKD_API_KEY:-}
+      LISTENBRAINZ_USER: ${LISTENBRAINZ_USER:-}
+      LISTENBRAINZ_TOKEN: ${LISTENBRAINZ_TOKEN:-}
+      LASTFM_API_KEY: ${LASTFM_API_KEY:-}
+      LASTFM_USER: ${LASTFM_USER:-}
+      PREFERRED_SOURCE: ${PREFERRED_SOURCE:-listenbrainz}
+      MUSICBRAINZ_CONTACT: ${MUSICBRAINZ_CONTACT:-}
+      GENRES: ${GENRES:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      IMAGE_CACHE_MB: ${IMAGE_CACHE_MB:-1024}
+    volumes:
+      # Covers, photos and Discover results. Safe to delete at any time.
+      - cache:/cache
+      # Your account. Without it, the app asks for a new one to be created.
+      - data:/data
+
+volumes:
+  cache:
+  data:
