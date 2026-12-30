@@ -1,18 +1,17 @@
 # Music Fetcher
 
 A mobile-first web app for discovering music and requesting it through [Lidarr](https://lidarr.audio), in the
-spirit of Overseerr. It suggests albums based on what you play and own, and one tap adds them to your library.
+spirit of Overseerr. It suggests albums based on what you play and own, with an easy way to download them and add to your library.
 
 ## Features
 
 - **Personal suggestions** from your Last.fm or ListenBrainz history, or from your Lidarr library if you use neither
 - **Browsing** by genre, new releases and what's trending
 - **One-tap requests** for an album, everything by an artist, or only their future releases
-- **30-second previews** before you request
-- **Spotify links** to albums, songs and artists open the same music here
-- **Live downloads** from Lidarr's queue and slskd, with a clear message when one gets stuck
-- **Installable** on your phone, in the colours you choose
-- **Private**, with a single account protecting the whole app
+- **30-second previews** before you request, powered by Deezer
+- **Spotify link** support for quickly searching for a specific artist, album or track
+- **Live downloads** from Lidarr's queue and slskd (if used as your download client)
+- **Installable** as a webapp on mobile + account-wide accent colour customisation 
 
 <details>
 <summary><strong>Screenshots</strong></summary>
@@ -44,15 +43,16 @@ services:
       LIDARR_API_KEY: your-key
       # Add any optional settings from the tables below.
     volumes:
-      - data:/data # Your account. Keep this one.
-      - cache:/cache # Safe to delete.
+      - data:/data # Storage location for app settings, necessary for persistence
+      - cache:/cache # Optional if you don't have much space but allows for faster startups and navigation
 
-volumes:
+# below are only necessary if the above host paths have not been changed from default
+volumes: 
   data:
   cache:
 ```
 
-Save it as `docker-compose.yml`, then run `docker compose up -d`.
+If using the `docker` CLI, save the above (with your modifications) as `docker-compose.yml`, then run `docker compose up -d`. Otherwise, copy and paste into your container manager (such as Portainer).
 
 ### Docker run
 
@@ -68,14 +68,9 @@ docker run -d \
   ghcr.io/joelis10/music-fetcher:latest
 ```
 
-Inside a container, `localhost` means the container itself. For `LIDARR_URL`, use your server's network address, or
-Lidarr's container name if both are on the same Docker network.
-
 ### First start
 
-Open `http://your-server:5056` and create your account. It's the only one there can be, so **do this before making the
-app reachable from the internet**, and put it behind a reverse proxy with HTTPS when you do. The first Discover
-page takes a few minutes to fill up.
+Open `http://your-server:5056` and create your account. **It's recommended to do this before making the app reachable from the internet**. It can take a few minutes after first startup for the Discover page to fully stock up.
 
 Forgot your password? Run `docker exec -it music-fetcher app password-reset`.
 
@@ -95,10 +90,9 @@ Forgot your password? Run `docker exec -it music-fetcher app password-reset`.
 | Last.fm | Suggestions from your scrobbles, more similar artists | `LASTFM_API_KEY`<br>`LASTFM_USER` | [Create an API account](https://www.last.fm/api/account/create). Needs Last.fm Pro |
 | slskd | Live Soulseek transfers | `SLSKD_URL`<br>`SLSKD_API_KEY` | A key you define in `slskd.yml` |
 
-If you use both Last.fm and ListenBrainz, `PREFERRED_SOURCE` (`lastfm` or `listenbrainz`) picks which one leads.
+If you use both Last.fm and ListenBrainz, env var `PREFERRED_SOURCE` (`lastfm` or `listenbrainz`) picks which one gets more shelves and appears higher on Discover.
 
-MusicBrainz, Cover Art Archive, Deezer and ListenBrainz's public data are used without a key. The remaining settings are in
-[.env.example](.env.example), and the [guide](docs/guide.md) covers phones, Spotify, caching and security.
+MusicBrainz, Cover Art Archive, Deezer and ListenBrainz's public data are used without a key (used for album art, genre matching and sample previews). The remaining settings are in [.env.example](.env.example). If you want to know everything this app does, read [guide](docs/guide.md).
 
 ## Development
 
