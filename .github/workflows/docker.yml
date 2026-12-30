@@ -1,9 +1,7 @@
 name: Docker image
 
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+# Started by hand, once something is ready to use: `gh workflow run docker.yml`, or the Actions tab.
+on: workflow_dispatch
 
 permissions:
   contents: read

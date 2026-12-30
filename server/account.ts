@@ -1,9 +1,11 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto'
 import { chownSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { generateVAPIDKeys, type PushSubscription } from 'web-push'
 import type { Theme } from '../shared/types.ts'
 import { config } from './config.ts'
 import { HttpError } from './http.ts'
+import type { Progress } from './watcher.ts'
 
 /**
  * The one account, in a file of its own. Everything here reads and writes it in one go without
@@ -14,8 +16,10 @@ interface Account {
   id: string
   username: string
   password: string
-  sessions: { token: string; expires: number }[]
+  /** Notifications are part of a session, so signing out or resetting the password also ends them. */
+  sessions: { token: string; expires: number; push?: PushSubscription }[]
   theme?: Theme
+  push?: { publicKey: string; privateKey: string; progress?: Progress }
 }
 
 export const SESSION_MS = 90 * 86_400_000
@@ -173,4 +177,48 @@ export function useSession(token: string | undefined): { valid: boolean; renewed
 export function endSession(token: string) {
   const account = readAccount()
   if (account) writeAccount({ ...account, sessions: account.sessions.filter((s) => s.token !== fingerprint(token)) })
+}
+
+// ---- Notifications -------------------------------------------------------------------------
+
+/** Made once. Devices only accept notifications signed with the key they subscribed with. */
+export function pushKeys(): { publicKey: string; privateKey: string } {
+  const account = readAccount()
+  if (!account) throw new HttpError('Create an account first', 409)
+  if (account.push) return account.push
+  const push = generateVAPIDKeys()
+  writeAccount({ ...account, push })
+  return push
+}
+
+/** Subscriptions of devices that are signed in, or only the one belonging to `token`. */
+export function pushSubscriptions(token?: string): PushSubscription[] {
+  const sessions = readAccount()?.sessions ?? []
+  return sessions
+    .filter((s) => s.push && s.expires > Date.now() && (!token || s.token === fingerprint(token)))
+    .map((s) => s.push!)
+}
+
+export function savePush(token: string, push: PushSubscription | undefined) {
+  const account = readAccount()
+  if (!account) return
+  const same = pushSubscriptions(token)[0]
+  if (same?.endpoint === push?.endpoint && same?.keys.auth === push?.keys.auth) return // Sent again each time the app opens.
+  const sessions = account.sessions.map((s) => {
+    if (s.token === fingerprint(token)) return { ...s, push }
+    // The same device may have signed in before without signing out. It shouldn't be told twice.
+    return push && s.push?.endpoint === push.endpoint ? { ...s, push: undefined } : s
+  })
+  writeAccount({ ...account, sessions })
+}
+
+export function dropPush(endpoint: string) {
+  const account = readAccount()
+  if (!account) return
+  writeAccount({ ...account, sessions: account.sessions.map((s) => (s.push?.endpoint === endpoint ? { ...s, push: undefined } : s)) })
+}
+
+export function saveProgress(progress: Progress | undefined) {
+  const account = readAccount()
+  if (account?.push) writeAccount({ ...account, push: { ...account.push, progress } })
 }

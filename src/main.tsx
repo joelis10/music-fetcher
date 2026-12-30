@@ -3,7 +3,8 @@ import './styles.css'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router'
+import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { resumeNotifications } from './notifications.ts'
 import { endOpening } from './seen.ts'
 import { applyTheme, savedTheme } from './theme.ts'
 import { persistOptions, queryClient } from './api.ts'
@@ -51,6 +52,14 @@ function App({ username }: { username: string }) {
     stopPreview()
     return endOpening
   }, [pathname])
+  const navigate = useNavigate()
+  useEffect(() => {
+    void resumeNotifications().catch(() => {}) // Settings shows whether they're on.
+    // From public/sw.js, when a notification is tapped.
+    const go = ({ data }: MessageEvent) => data?.goTo && navigate(data.goTo)
+    navigator.serviceWorker?.addEventListener('message', go)
+    return () => navigator.serviceWorker?.removeEventListener('message', go)
+  }, [])
   return (
     <>
       <header className="top">

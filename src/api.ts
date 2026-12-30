@@ -3,6 +3,7 @@ import { QueryClient, useMutation, useQueryClient } from '@tanstack/react-query'
 import { removeOldestQuery, type PersistQueryClientOptions } from '@tanstack/react-query-persist-client'
 import type { AlbumItem, AlbumStatus, ArtistMonitor, Fact, Theme } from '../shared/types.ts'
 import { toast } from './components/Toast.tsx'
+import { forgetDevice } from './notifications.ts'
 
 export class ApiError extends Error {
   status?: number
@@ -141,6 +142,7 @@ window.addEventListener('pagehide', () => void flushTheme())
 export async function signOut() {
   await flushTheme()
   await send('auth/sign-out', 'POST')
+  await forgetDevice().catch(() => {}) // The server has already stopped sending.
   await persistOptions.persister.removeClient()
   if ('caches' in window) await caches.delete('images-v1').catch(() => {}) // Filled by public/sw.js.
   location.replace('/')

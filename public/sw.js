@@ -47,6 +47,54 @@ self.addEventListener('fetch', (event) => {
   }
 })
 
+self.addEventListener('push', (event) => {
+  // Something has to be shown for every push, or browsers take the permission away.
+  let notice = {}
+  try {
+    notice = event.data.json()
+  } catch {}
+  event.waitUntil(
+    self.registration.showNotification(notice.title ?? 'Music Fetcher', {
+      body: notice.body,
+      tag: notice.tag,
+      renotify: Boolean(notice.tag), // Make a sound for a replacement too: it's news.
+      icon: '/icon-192.png',
+      badge: '/badge-96.png',
+      data: { url: notice.url ?? '/activity' },
+    }),
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const { url } = event.notification.data
+  event.waitUntil(
+    (async () => {
+      const [open] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      if (!open) return self.clients.openWindow(url)
+      // The page goes there itself, which is quicker than loading the app again.
+      open.postMessage({ goTo: url })
+      await open.focus()
+    })(),
+  )
+})
+
+// Browsers may replace a subscription at any time.
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    (async () => {
+      const options = event.oldSubscription?.options
+      const subscription = event.newSubscription ?? (options && (await self.registration.pushManager.subscribe(options)))
+      if (!subscription) return
+      await fetch('/api/notifications', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(subscription),
+      })
+    })(),
+  )
+})
+
 async function cacheFirst(request) {
   const cache = await caches.open(CACHE)
   const hit = await cache.match(request)

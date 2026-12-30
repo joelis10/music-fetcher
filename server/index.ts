@@ -28,6 +28,7 @@ import * as lidarr from './lidarr.ts'
 import { describeError, log, seconds, tracked } from './log.ts'
 import * as listenbrainz from './listenbrainz.ts'
 import * as musicbrainz from './musicbrainz.ts'
+import { notifications, watchDownloads } from './notifications.ts'
 import * as slskd from './slskd.ts'
 import * as spotify from './spotify.ts'
 
@@ -71,6 +72,7 @@ app.get('/api/health', (_req, res) => void res.json({ ok: true }))
 app.use('/api/auth', auth)
 // Every route below this line needs a session.
 app.use('/api', required)
+app.use('/api/notifications', notifications)
 
 app.get('/api/config', async (_req, res) => {
   const genres = await within(discover.genres(), 3000)
@@ -457,5 +459,6 @@ const server = app.listen(config.port, () => {
   const refresh = () => void inBackground(refreshDiscover)
   refresh()
   setInterval(refresh, HOUR_MS).unref()
+  watchDownloads()
 })
 for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => server.close(() => process.exit(0)))

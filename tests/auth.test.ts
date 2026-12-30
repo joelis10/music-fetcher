@@ -9,7 +9,8 @@ import express from 'express'
 const dir = mkdtempSync(path.join(tmpdir(), 'auth-'))
 process.env.DATA_DIR = dir
 const { auth, required } = await import('../server/auth.ts')
-const { resetPassword } = await import('../server/account.ts')
+const { pushSubscriptions, resetPassword } = await import('../server/account.ts')
+const { notifications } = await import('../server/notifications.ts')
 const file = path.join(dir, 'account.json')
 
 const app = express()
@@ -17,6 +18,7 @@ app.set('trust proxy', 'loopback')
 app.use(express.json())
 app.use('/api/auth', auth)
 app.use('/api', required)
+app.use('/api/notifications', notifications)
 app.get('/api/secret', (_req, res) => void res.json({ ok: true }))
 app.use((error: any, _req: any, res: any, _next: any) => void res.status(error.status ?? 500).json({ error: error.message }))
 const server = app.listen(0, '127.0.0.1')
@@ -100,6 +102,28 @@ test('sessions expire, and are extended while in use', async () => {
   assert.ok(JSON.parse(readFileSync(file, 'utf8')).sessions.at(-1).expires > Date.now() + 80 * 86_400_000)
   expireIn(-1)
   assert.equal((await call('secret', { cookie })).status, 401)
+})
+
+test('notifications last as long as the session', async () => {
+  const { username } = JSON.parse(readFileSync(file, 'utf8'))
+  const signIn = async () => (await call('auth/sign-in', { body: { username, password: right.password } })).cookie
+  const device = (name: string) => ({ endpoint: `https://push.example/${name}`, keys: { p256dh: 'key', auth: 'secret' } })
+  const endpoints = () => pushSubscriptions().map((s) => s.endpoint.split('/').at(-1))
+  const [one, two] = [await signIn(), await signIn()]
+  assert.equal((await call('notifications', { body: device('a') })).status, 401)
+  assert.equal((await call('notifications', { cookie: one, body: { ...device('a'), endpoint: 'http://push.example/a' } })).status, 400)
+
+  const { publicKey } = (await call('notifications', { cookie: one })).body
+  assert.equal((await call('notifications', { cookie: two })).body.publicKey, publicKey)
+  await call('notifications', { cookie: one, body: device('a') })
+  await call('notifications', { cookie: two, body: device('b') })
+  assert.deepEqual(endpoints(), ['a', 'b'])
+  // The same device, signed in again.
+  await call('notifications', { cookie: two, body: device('a') })
+  assert.deepEqual(endpoints(), ['a'])
+  await call('auth/sign-out', { cookie: two, body: {} })
+  assert.deepEqual(endpoints(), [])
+  assert.equal((await call('notifications/test', { cookie: one, body: {} })).status, 409)
 })
 
 test('guessing is stopped per address, and a reset signs everyone out', async () => {

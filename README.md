@@ -11,6 +11,7 @@ spirit of Overseerr. It suggests albums based on what you play and own, with an 
 - **30-second previews** before you request, powered by Deezer
 - **Spotify link** support for quickly searching for a specific artist, album or track
 - **Live downloads** from Lidarr's queue and slskd (if used as your download client)
+- **Notifications** when a download finishes, fails or needs your help (requires HTTPS)
 - **Installable** as a webapp on mobile + account-wide accent colour customisation 
 
 <details>

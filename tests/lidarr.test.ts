@@ -9,6 +9,7 @@ const ARTIST = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 let calls: { method: string; path: string; body: any }[] = []
 let libraryDelay = Promise.resolve()
 let queueReply: any = { records: [] }
+let historyReply: any[] = []
 let library: { artists: any[]; albums: any[] }
 
 const fake = createServer(async (req, res) => {
@@ -25,6 +26,7 @@ const fake = createServer(async (req, res) => {
     'album/lookup': [{ title: 'OK Computer', foreignAlbumId: ALBUM, artist: { foreignArtistId: ARTIST } }],
     'artist/lookup': [{ artistName: 'Radiohead', foreignArtistId: ARTIST }],
     queue: queueReply,
+    'history/since': historyReply,
     track: [
       { mediumNumber: 1, trackNumber: '2', absoluteTrackNumber: 2, title: 'Two', hasFile: false },
       { mediumNumber: 1, trackNumber: '1', absoluteTrackNumber: 1, title: 'One', duration: 1000, hasFile: true },
@@ -198,6 +200,18 @@ test('downloads that need a decision are marked', async () => {
   assert.equal(fine.details, undefined)
   assert.match(lidarr.queuePage(), /^http:\/\/127\.0\.0\.1:\d+\/activity\/queue$/)
   queueReply = { records: [] }
+})
+
+test('history events, leaving out what you did yourself', async () => {
+  const album = { foreignAlbumId: ALBUM, title: 'OK Computer' }
+  const record = (id: number, eventType: string, data = {}) => ({ id, eventType, data, date: '2026-12-30T12:00:00Z', album, artist: { artistName: 'Radiohead' } })
+  historyReply = [
+    record(1, 'grabbed'), record(2, 'trackFileImported'), record(3, 'downloadImported'),
+    record(4, 'downloadFailed', { message: 'All files failed' }), record(5, 'downloadFailed', { message: 'Manually marked as failed' }),
+  ]
+  const events = await lidarr.eventsSince('2026-12-30T12:00:00Z')
+  assert.deepEqual(events.map((e) => [e.id, e.type]), [[1, 'grabbed'], [3, 'imported'], [4, 'failed']])
+  assert.deepEqual([events[0].album, events[0].title, events[0].artist], [ALBUM, 'OK Computer', 'Radiohead'])
 })
 
 test('failed downloads and an unreachable download client are explained', async () => {

@@ -6,7 +6,7 @@ import { log } from './log.ts'
 
 const cookieName = () => `music-fetcher-${readAccount()?.id}`
 
-function tokenOf(req: Request): string | undefined {
+export function tokenOf(req: Request): string | undefined {
   const name = `${cookieName()}=`
   return req.headers.cookie
     ?.split(';')

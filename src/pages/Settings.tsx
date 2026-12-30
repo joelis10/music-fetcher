@@ -1,11 +1,12 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { ServiceStatus, Theme } from '../../shared/types.ts'
-import { api, saveTheme, signOut } from '../api.ts'
+import { api, saveTheme, send, signOut } from '../api.ts'
 import { Problem } from '../components/Cards.tsx'
 import { Details } from '../components/Details.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { toast } from '../components/Toast.tsx'
+import { pushState, turnOff, turnOn, type PushState } from '../notifications.ts'
 import { COLOURS, DEFAULT_ACCENT, currentTheme, keepTheme, palette, readable } from '../theme.ts'
 
 /** `none` is the choice that leaves it up to the app. */
@@ -121,6 +122,57 @@ function Services() {
   )
 }
 
+const pushHelp: Record<PushState, string> = {
+  on: 'This device is told when a download finishes, fails or needs your help.',
+  off: 'Hear on this device when a download finishes, fails or needs your help.',
+  blocked: 'Notifications are blocked. Allow them for this site in your browser or phone settings, then come back.',
+  insecure: 'Notifications need a secure connection. Open the app at an address that starts with https://.',
+  install: 'On iPhone and iPad, add the app to your home screen first: Share > Add to Home Screen. Then open it from there.',
+  unsupported: 'This browser doesn’t support notifications.',
+}
+
+function Notifications() {
+  const client = useQueryClient()
+  const { data: state } = useQuery({
+    queryKey: ['push'],
+    queryFn: pushState,
+    staleTime: 0,
+    refetchOnWindowFocus: 'always', // They may be back from changing the permission.
+  })
+  const toggle = useMutation({
+    mutationFn: () => (state === 'on' ? turnOff() : turnOn()),
+    onError: (error) => toast(`Couldn’t turn notifications ${state === 'on' ? 'off' : 'on'}. ${error.message}`, 'error'),
+    onSettled: () => client.invalidateQueries({ queryKey: ['push'] }),
+  })
+  const test = useMutation({
+    mutationFn: () => send('notifications/test', 'POST'),
+    onError: (error) => toast(`Couldn’t send a test. ${error.message}`, 'error'),
+  })
+  if (!state) return null
+  return (
+    <section>
+      <header className="section-head">
+        <h2>Notifications</h2>
+      </header>
+      <div className="setting">
+        <p>{pushHelp[state]}</p>
+        {(state === 'on' || state === 'off') && (
+          <div>
+            {state === 'on' && (
+              <button className="button quiet" disabled={test.isPending} onClick={() => test.mutate()}>
+                Send a test
+              </button>
+            )}
+            <button className={state === 'on' ? 'button quiet' : 'button'} disabled={toggle.isPending} onClick={() => toggle.mutate()}>
+              {state === 'on' ? 'Turn off' : 'Turn on'}
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function Account({ username }: { username: string }) {
   const leave = useMutation({ mutationFn: signOut, onError: (error) => toast(`Couldn't sign out. ${error.message}`, 'error') })
   return (
@@ -128,7 +180,7 @@ function Account({ username }: { username: string }) {
       <header className="section-head">
         <h2>Account</h2>
       </header>
-      <div className="account">
+      <div className="setting">
         <p>
           Signed in as <strong>{username}</strong>
         </p>
@@ -147,6 +199,7 @@ export function Settings({ username }: { username: string }) {
         <h1>Settings</h1>
       </header>
       <AppColour />
+      <Notifications />
       <Services />
       <Account username={username} />
     </div>

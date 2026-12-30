@@ -24,6 +24,16 @@ Sometimes Lidarr requires manual intervention, such as when you're replacing an 
 
 Across the app, other errors can happen, such as Discover rows failing to load or search not working. Each error is accompanied by an info icon that lets you see more technical details so you know who to blame. 
 
+## Notifications
+
+Turn them on under Settings, on each device that should get them. You'll hear when a download finishes, fails or needs manual intervention in Lidarr, even when the app is closed. Tapping a notification opens Activity.
+
+- They need HTTPS. On iPhone and iPad, they also need the app to be [on your home screen](#installing-the-webapp).
+- Lidarr is checked every 30 seconds, but only while at least one device has them on.
+- When a download fails, Lidarr usually looks for another copy, so you're only told if it hasn't found one after three minutes. Albums that finish together share one notification.
+- Only downloads Lidarr manages count, not ones you started in slskd yourself.
+- They're delivered by your browser's push service (Google, Apple, Mozilla or Microsoft). The contents are encrypted, so it can't read them. The server needs to be able to reach the internet to send them.
+
 ## Logs
 
 The log says when the app is looking things up, how long each part took, and what you requested. During

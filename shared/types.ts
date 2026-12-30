@@ -81,6 +81,11 @@ export interface Theme {
 /** `new` means there's no account yet. There's no `theme` until colours are first chosen. */
 export type AuthState = { state: 'new' | 'out' } | { state: 'in'; username: string; theme?: Theme }
 
+/** `publicKey` is what a device subscribes with, so that only this server can send to it. */
+export interface PushSettings {
+  publicKey: string
+}
+
 /** One line of technical information about a problem: a label and its value. */
 export type Fact = [label: string, value: string]
 

@@ -397,6 +397,53 @@ export async function downloads(): Promise<QueueItem[]> {
   })
 }
 
+export interface DownloadEvent {
+  id: number
+  date: string
+  type: 'grabbed' | 'imported' | 'failed'
+  /** Its MusicBrainz ID. */
+  album: string
+  title: string
+  artist: string
+  downloadId?: string
+}
+/** A download in the queue that won't finish without help. */
+export interface Trouble {
+  id: string
+  album: string
+  title: string
+  artist: string
+}
+
+const EVENTS: Record<string, DownloadEvent['type']> = { grabbed: 'grabbed', downloadImported: 'imported', downloadFailed: 'failed' }
+function toEvent({ id, date, eventType, album, artist, downloadId, data }: any): DownloadEvent[] {
+  const type = EVENTS[eventType]
+  // Whoever rejected a download in Lidarr already knows.
+  if (!type || !album || data?.message === 'Manually marked as failed') return []
+  return [{ id, date, type, album: album.foreignAlbumId, title: album.title, artist: artist?.artistName ?? '', downloadId }]
+}
+
+/** Includes events at exactly `date`. */
+export async function eventsSince(date: string): Promise<DownloadEvent[]> {
+  const records = await call<any[]>(`history/since?date=${encodeURIComponent(date)}&includeArtist=true&includeAlbum=true`)
+  return records.flatMap(toEvent)
+}
+
+/** The last thing in Lidarr's history, whatever it is. */
+export async function latestEvent(): Promise<{ id: number; date: string } | undefined> {
+  return (await call<{ records: any[] }>('history?pageSize=1&sortKey=date&sortDirection=descending')).records[0]
+}
+
+export async function troubles(): Promise<Trouble[]> {
+  return (await queue())
+    // When the download client is unreachable, that's no fault of the download, and it tends to pass.
+    .filter((q) => queueProblem(q).error && q.status !== 'downloadClientUnavailable')
+    .map((q) => {
+      const album = q.album?.foreignAlbumId ?? ''
+      return { id: `${q.downloadId ?? q.id}:${album}`, album: album || String(q.id), title: q.album?.title ?? q.title, artist: q.artist?.artistName ?? '' }
+    })
+}
+
 export async function wanted(): Promise<{ total: number; albums: any[] }> {
   const page = await call('wanted/missing?pageSize=60&includeArtist=true&monitored=true&sortKey=albums.releaseDate&sortDirection=descending')
   return { total: page.totalRecords, albums: page.records }
