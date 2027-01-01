@@ -1,7 +1,7 @@
 import { config } from './config.ts'
 import { log, tracked } from './log.ts'
 import { type BareAlbum, fromListenBrainz } from './items.ts'
-import { cached, fetchJson, HttpError, NotJsonError, throttle } from './http.ts'
+import { cached, fetchJson, HttpError, NotJsonError, sleep, throttle } from './http.ts'
 
 const API = 'https://api.listenbrainz.org/1'
 const HOUR = 3600
@@ -76,6 +76,59 @@ export const trendingArtists = async (): Promise<any[]> =>
   (await get('/stats/sitewide/artists?count=30&range=this_week')).payload.artists
 export const trendingAlbums = async (): Promise<any[]> =>
   (await get('/stats/sitewide/release-groups?count=100&range=this_week')).payload.release_groups
+
+export type Tags = { tag: string; count: number }[]
+/** MusicBrainz genres, without the free-form tags. Only real genres have a `genre_mbid`. */
+const onlyGenres = (tags: any[] = []): Tags =>
+  tags.filter((t) => t.genre_mbid && t.count > 0).map((t) => ({ tag: t.tag, count: t.count }))
+
+export interface PlayedAlbum extends BareAlbum {
+  plays: number
+  /** Last month's plays. An album that wasn't near the top gets the lowest number that was. */
+  before: number
+  genres: Tags
+  artistGenres: Tags
+}
+
+/** The thousand most played albums this week, with their genres, so every genre page can share them. */
+export const weeklyAlbums = (): Promise<PlayedAlbum[]> =>
+  cached('lb:weekly-albums', 12 * HOUR, () =>
+    tracked('This week’s most played albums', loadWeekly, (albums) => `${albums.length} with genres`),
+  )
+
+async function loadWeekly(): Promise<PlayedAlbum[]> {
+  const list = async (range: string): Promise<any[]> =>
+    (await call(`${API}/stats/sitewide/release-groups?count=1000&range=${range}`)).payload.release_groups.filter(
+      (r: any) => r.release_group_mbid,
+    )
+  const week = await list('this_week')
+  const month = await list('month')
+  const before = new Map(month.map((r) => [r.release_group_mbid, r.listen_count]))
+  const lowest = month.at(-1)?.listen_count ?? 1
+  const albums: PlayedAlbum[] = []
+  // More than a hundred IDs at once makes the address too long for ListenBrainz.
+  for (let i = 0; i < week.length; i += 100) {
+    const some = week.slice(i, i + 100)
+    const url = `${API}/metadata/release_group/?release_group_mbids=${some.map((r) => r.release_group_mbid).join(',')}&inc=tag%20release`
+    await backgroundTurn()
+    const found = await call(url).catch(async () => {
+      await sleep(5000)
+      return call(url)
+    })
+    for (const r of some) {
+      const { tag, release_group: group } = found[r.release_group_mbid] ?? {}
+      if (!['Album', 'EP'].includes(group?.type) || PLACEHOLDER_ARTISTS.has(r.artist_mbids?.[0])) continue
+      albums.push({
+        ...fromListenBrainz({ ...r, release_date: group.date, release_group_primary_type: group.type }),
+        plays: r.listen_count,
+        before: before.get(r.release_group_mbid) ?? lowest,
+        genres: onlyGenres(tag?.release_group),
+        artistGenres: onlyGenres(tag?.artist),
+      })
+    }
+  }
+  return albums
+}
 
 /** The last month's albums and EPs. It's a big download, so it's only fetched a few times a day. */
 export const recentReleases = (): Promise<BareAlbum[]> =>
@@ -161,20 +214,18 @@ export const topAlbums = (mbid: string): Promise<BareAlbum[]> =>
       )
   })
 
-/** MusicBrainz genres by artist. `genre_mbid` marks real genres among the free-form tags. */
+/** MusicBrainz genres by artist. */
 export const artistGenres = async (
   mbids: string[],
   key: string,
-): Promise<Map<string, { tag: string; count: number }[]>> =>
+): Promise<Map<string, Tags>> =>
   new Map(
     mbids.length
       ? await cached(`lb:genres:${key}`, 24 * HOUR, async () => {
           const artists = await call<any[]>(`${API}/metadata/artist/?artist_mbids=${mbids.join(',')}&inc=tag`)
-          return artists.map((a): [string, { tag: string; count: number }[]] => [
+          return artists.map((a): [string, Tags] => [
             a.artist_mbid,
-            (a.tag?.artist ?? [])
-              .filter((t: any) => t.genre_mbid && t.count > 0)
-              .map((t: any) => ({ tag: t.tag, count: t.count })),
+            onlyGenres(a.tag?.artist),
           ])
         })
       : [],

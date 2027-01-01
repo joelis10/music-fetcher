@@ -4,23 +4,32 @@ import type { AppConfig, Row } from '../../shared/types.ts'
 import { api, type ApiError } from '../api.ts'
 import { Details } from '../components/Details.tsx'
 import { ErrorBoundary } from '../components/ErrorBoundary.tsx'
-import { AlbumCard, ArtistCard, Grid, Placeholders, Problem, Shelf } from '../components/Cards.tsx'
+import { AlbumCard, ArtistCard, Placeholders, Problem, Shelf } from '../components/Cards.tsx'
 
-const DiscoverRow = ({ name }: { name: string }) => (
+interface RowProps {
+  /** Where it comes from, which also names it in the cache. */
+  from: [page: 'discover', row: string] | [page: 'genre', tag: string, shelf: string]
+  entrance?: boolean
+}
+
+const PageRow = (props: RowProps) => (
   <ErrorBoundary fallback={<p className="row-error">One row couldn’t be shown.</p>}>
-    <RowContent name={name} />
+    <RowContent {...props} />
   </ErrorBoundary>
 )
 
-function RowContent({ name }: { name: string }) {
-  const { data, error, isPending } = useQuery({
-    queryKey: ['discover', name],
-    queryFn: ({ signal }) => api<Row>(`discover/${name}`, { signal }),
+const useRow = (from: RowProps['from']) =>
+  useQuery({
+    queryKey: from,
+    queryFn: ({ signal }) => api<Row>(from.map(encodeURIComponent).join('/'), { signal }),
     refetchInterval: ({ state }) => (state.data?.pending ? 5000 : false),
   })
+
+function RowContent({ from, entrance }: RowProps) {
+  const { data, error, isPending } = useRow(from)
   if (isPending || data?.pending) {
     return (
-      <Shelf entrance title="Finding music for you…">
+      <Shelf entrance={entrance} title="Finding music for you…">
         <Placeholders />
       </Shelf>
     )
@@ -36,7 +45,7 @@ function RowContent({ name }: { name: string }) {
   }
   if (!data.items.length) return null
   return (
-    <Shelf entrance title={data.title} note={data.source}>
+    <Shelf entrance={entrance} title={data.title} note={data.source}>
       {data.kind === 'albums'
         ? data.items.map((album) => <AlbumCard key={album.mbid} album={album} />)
         : data.items.map((artist) => <ArtistCard key={artist.mbid ?? artist.name} artist={artist} />)}
@@ -56,7 +65,7 @@ export function Discover() {
   return (
     <>
       <h1 className="visually-hidden">Discover</h1>
-      {first && <DiscoverRow name={first} />}
+      {first && <PageRow from={['discover', first]} entrance />}
       {data.genres.length > 0 && (
         <section>
           <header className="section-head">
@@ -80,7 +89,7 @@ export function Discover() {
         </section>
       )}
       {rest.map((name) => (
-        <DiscoverRow key={name} name={name} />
+        <PageRow key={name} from={['discover', name]} entrance />
       ))}
     </>
   )
@@ -88,28 +97,20 @@ export function Discover() {
 
 export function Genre() {
   const { tag = '' } = useParams()
-  const { data, error, isPending, refetch } = useQuery({
-    queryKey: ['genre', tag],
-    queryFn: ({ signal }) => api<Row>(`genre/${encodeURIComponent(tag)}`, { signal }),
-  })
+  const top = useRow(['genre', tag, 'top'])
+  const empty = top.data && !top.data.pending && !top.data.items.length
   return (
     <>
       <header className="page-head">
         <h1 className="capital">{tag}</h1>
-        <p>Well-known albums, most listened first</p>
       </header>
-      {error ? (
-        <Problem what="Can't fetch this genre right now" error={error} retry={refetch} />
+      {top.error ? (
+        <Problem what="Can't fetch this genre right now" error={top.error} retry={top.refetch} />
+      ) : empty ? (
+        <p className="empty">No albums are tagged “{tag}” on MusicBrainz.</p>
       ) : (
-        <Grid>
-          {isPending ? (
-            <Placeholders count={18} />
-          ) : (
-            data.kind === 'albums' && data.items.map((album) => <AlbumCard key={album.mbid} album={album} />)
-          )}
-        </Grid>
+        ['top', 'trending', 'new', 'today'].map((shelf) => <PageRow key={tag + shelf} from={['genre', tag, shelf]} />)
       )}
-      {data && !data.items.length && <p className="empty">No albums are tagged “{tag}” on MusicBrainz.</p>}
     </>
   )
 }

@@ -82,11 +82,12 @@ app.get('/api/config', async (_req, res) => {
 
 // The first time, some rows take a minute or two of rate-limited lookups. Browsers only allow a few
 // requests at once, so tell the page to ask again rather than hold one open.
-app.get('/api/discover/:row', async (req, res) => {
-  const waiting = sleep(3000).then((): Row => ({ kind: 'albums', title: '', source: '', items: [], pending: true }))
-  res.json(await Promise.race([discover.row(req.params.row), waiting]))
+const orPending = (row: Promise<Row>): Promise<Row> =>
+  Promise.race([row, sleep(3000).then((): Row => ({ kind: 'albums', title: '', source: '', items: [], pending: true }))])
+app.get('/api/discover/:row', async (req, res) => void res.json(await orPending(discover.row(req.params.row))))
+app.get('/api/genre/:tag/:shelf', async (req, res) => {
+  res.json(await orPending(discover.genre(req.params.tag, req.params.shelf)))
 })
-app.get('/api/genre/:tag', async (req, res) => void res.json(await discover.genre(req.params.tag)))
 
 async function searchLidarr(term: string): Promise<SearchResults> {
   const found = await lidarr.search(term)
@@ -443,7 +444,7 @@ async function refreshDiscover() {
   await tracked(
     'Genre pages',
     async () => {
-      for (const tag of tags) await optional(discover.genre(tag))
+      for (const shelf of discover.genreShelves) for (const tag of tags) await optional(discover.genre(tag, shelf))
     },
     () => `${tags.length} ready`,
   )

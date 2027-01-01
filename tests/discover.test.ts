@@ -106,3 +106,21 @@ test('rows suggest missing albums only, and skip favourites with nobody similar'
   assert.ok(picks.items.length >= 8 && picks.items.every((i) => i.mbid!.startsWith('n')))
   assert.match(reason(picks), /^Similar to Fav \d+ and Fav \d+; Because you like drum and bass$/)
 })
+
+test('a genre’s trending albums are ones that are played more than usual', () => {
+  const tags = (...names: string[]) => names.map((tag, i) => ({ tag, count: 10 - i * 7 }))
+  const album = (mbid: string, plays: number, before: number, genres = tags('shoegaze'), artistGenres = tags('shoegaze')) => ({ mbid, title: mbid, artist: mbid, plays, before, genres, artistGenres })
+  const found = discover.trendingIn([
+    album('classic', 1000, 5000), album('rising', 800, 1000), album('small', 300, 300),
+    album('hardly', 900, 900, tags('rock', 'shoegaze')), album('mistagged', 900, 900, tags('shoegaze'), tags('pop')),
+    album('untagged', 100, 1000, [], tags('Shoegaze')), album('unknown', 900, 900, [], []),
+  ], 'shoegaze')
+  assert.deepEqual(found.map((a) => a.mbid), ['rising', 'small', 'classic', 'untagged'])
+})
+
+test('today’s order stays the same all day and changes the next', () => {
+  const list = Array.from({ length: 20 }, (_, i) => ({ mbid: `m${i}` }))
+  const order = (day: number) => discover.shuffledToday(list, day).map((a) => a.mbid).join()
+  assert.equal(order(1), order(1))
+  assert.notEqual(order(1), order(2))
+})

@@ -8,6 +8,12 @@ Opening a suggested album shows why it was picked to appear in that shelf. The f
 
 ### Ignoring albums and artists
 
+Genre pages start with the genre's most listened albums, which rarely change. The shelves below keep moving:
+
+- **Trending this week**: albums played more than usual on ListenBrainz. Smaller genres often don't have enough of them, so the shelf is left out.
+- **New releases**: from the last three months, or the last year for smaller genres.
+- **Today's picks**: other well-known albums, in a different order every day.
+
 Use **Ignore album** or **Ignore artist** on their pages to keep them out of Discover and the genre pages, for example when you have an album in a format Lidarr can't see. They still show up in search, greyed out, and **Stop ignoring** on the same page brings them back (some rows only pick them up again at the next hourly refresh).
 
 Ignoring an artist hides their music, but if you play them a lot, they still count towards suggestions for similar artists.
