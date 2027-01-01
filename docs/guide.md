@@ -6,13 +6,15 @@ Every setting below is described in [.env.example](../.env.example) where applic
 Suggestions come from the artists you play on Last.fm and ListenBrainz, excluding albums you already have. `PREFERRED_SOURCE` sets which service leads: it gets four rows, and the other gets two further down. If ListenBrainz or Last FM don't have many plays, it works from your Lidarr library instead.
 Opening a suggested album shows why it was picked to appear in that shelf. The first start can take a few minutes due to rate limits (we like to keep these free-to-use services happy), but subsequent opens and startups should be instant thanks to server and client-side caching of various items. 
 
-### Ignoring albums and artists
+### Genre pages
 
 Genre pages start with the genre's most listened albums, which rarely change. The shelves below keep moving:
 
 - **Trending this week**: albums played more than usual on ListenBrainz. Smaller genres often don't have enough of them, so the shelf is left out.
 - **New releases**: from the last three months, or the last year for smaller genres.
 - **Today's picks**: other well-known albums, in a different order every day.
+
+### Ignoring albums and artists
 
 Use **Ignore album** or **Ignore artist** on their pages to keep them out of Discover and the genre pages, for example when you have an album in a format Lidarr can't see. They still show up in search, greyed out, and **Stop ignoring** on the same page brings them back (some rows only pick them up again at the next hourly refresh).
 
