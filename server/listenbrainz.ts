@@ -1,7 +1,7 @@
 import { config } from './config.ts'
 import { log, tracked } from './log.ts'
 import { type BareAlbum, fromListenBrainz } from './items.ts'
-import { cached, fetchJson, HttpError, NotJsonError, sleep, throttle } from './http.ts'
+import { cached, fetchJson, HttpError, NotJsonError, throttle } from './http.ts'
 
 const API = 'https://api.listenbrainz.org/1'
 const HOUR = 3600
@@ -92,9 +92,30 @@ export interface PlayedAlbum extends BareAlbum {
 
 /** The thousand most played albums this week, with their genres, so every genre page can share them. */
 export const weeklyAlbums = (): Promise<PlayedAlbum[]> =>
-  cached('lb:weekly-albums', 12 * HOUR, () =>
-    tracked('This week’s most played albums', loadWeekly, (albums) => `${albums.length} with genres`),
-  )
+  cached('lb:weekly-albums', 12 * HOUR, async () => {
+    // Every genre asks for this, and starting over each time would get the network blocked.
+    if (weeklyFailure && weeklyFailure.at > Date.now() - HOUR * 1000) throw weeklyFailure.error
+    try {
+      return await tracked('This week’s most played albums', loadWeekly, (albums) => `${albums.length} with genres`)
+    } catch (error) {
+      weeklyFailure = { at: Date.now(), error }
+      throw error
+    }
+  })
+let weeklyFailure: { at: number; error: unknown } | undefined
+
+/** Some albums make ListenBrainz fail for everything asked along with them, so go on without that part. */
+async function details(ids: string[]): Promise<Record<string, any>> {
+  await backgroundTurn()
+  try {
+    return await call(`${API}/metadata/release_group/?release_group_mbids=${ids.join(',')}&inc=tag%20release`)
+  } catch (error) {
+    if ((error as HttpError).status !== 502 || error instanceof NotJsonError) throw error
+    if (ids.length <= 25) return {}
+    const half = Math.ceil(ids.length / 2)
+    return { ...(await details(ids.slice(0, half))), ...(await details(ids.slice(half))) }
+  }
+}
 
 async function loadWeekly(): Promise<PlayedAlbum[]> {
   const list = async (range: string): Promise<any[]> =>
@@ -109,12 +130,7 @@ async function loadWeekly(): Promise<PlayedAlbum[]> {
   // More than a hundred IDs at once makes the address too long for ListenBrainz.
   for (let i = 0; i < week.length; i += 100) {
     const some = week.slice(i, i + 100)
-    const url = `${API}/metadata/release_group/?release_group_mbids=${some.map((r) => r.release_group_mbid).join(',')}&inc=tag%20release`
-    await backgroundTurn()
-    const found = await call(url).catch(async () => {
-      await sleep(5000)
-      return call(url)
-    })
+    const found = await details(some.map((r) => r.release_group_mbid))
     for (const r of some) {
       const { tag, release_group: group } = found[r.release_group_mbid] ?? {}
       if (!['Album', 'EP'].includes(group?.type) || PLACEHOLDER_ARTISTS.has(r.artist_mbids?.[0])) continue

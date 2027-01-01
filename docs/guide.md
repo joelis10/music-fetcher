@@ -10,9 +10,11 @@ Opening a suggested album shows why it was picked to appear in that shelf. The f
 
 Genre pages start with the genre's most listened albums, which rarely change. The shelves below keep moving:
 
-- **Trending this week**: albums played more than usual on ListenBrainz. Smaller genres often don't have enough of them, so the shelf is left out.
+- **Trending this week**: albums played more than usual on ListenBrainz. Smaller genres often don't have enough of them, so they get **Popular right now** instead: albums by the genre's artists that are in Last.fm's chart.
 - **New releases**: from the last three months, or the last year for smaller genres.
-- **Today's picks**: other well-known albums, in a different order every day.
+- **Today's picks**: a different selection every day, from 500 albums that Last.fm's listeners put in the genre.
+
+With a Last.fm API key, Last.fm decides which albums belong to a genre, which works much better for smaller ones. Without it, that comes from MusicBrainz, with fewer albums and no "Popular right now".
 
 ### Ignoring albums and artists
 

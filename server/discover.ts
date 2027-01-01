@@ -5,10 +5,12 @@ import { normalize } from './deezer.ts'
 import { HttpError, within } from './http.ts'
 import { isIgnored, whyIgnored } from './ignored.ts'
 import * as items from './items.ts'
+import * as lastfm from './lastfm.ts'
 import * as lidarr from './lidarr.ts'
 import * as listenbrainz from './listenbrainz.ts'
 import * as musicbrainz from './musicbrainz.ts'
 import * as personal from './personal.ts'
+import { plainTitle } from './spotify.ts'
 
 /** Stop one fanbase from filling the whole row. */
 export function limitPerArtist<T extends { artistMbid?: string; artist: string }>(albums: T[], max: number): T[] {
@@ -92,11 +94,11 @@ const DAY_MS = 86_400_000
 const ALBUMS = 'primarytype:album AND status:official NOT secondarytype:*'
 
 /** Most listened first. Without ListenBrainz they stay in the order they came in. */
-async function byListeners(groups: any[], key: string): Promise<any[]> {
+async function byListeners<T = any>(groups: T[], key: string, id = (g: T): string => (g as any).id): Promise<T[]> {
   const listeners = groups.length
-    ? await listenbrainz.albumListeners(groups.map((g) => g.id), key).catch(() => new Map<string, number>())
+    ? await listenbrainz.albumListeners(groups.map(id), key).catch(() => new Map<string, number>())
     : new Map<string, number>()
-  return [...groups].sort((a, b) => (listeners.get(b.id) ?? 0) - (listeners.get(a.id) ?? 0))
+  return [...groups].sort((a, b) => (listeners.get(id(b)) ?? 0) - (listeners.get(id(a)) ?? 0))
 }
 
 /** Up to a hundred well-known albums. The top shelf shows the first, and the rest take turns. */
@@ -111,8 +113,67 @@ async function wellKnown(tag: string): Promise<any[]> {
   }
   return byListeners(groups, `genre:${tag.toLowerCase()}`)
 }
-const topOf = async (tag: string) =>
-  limitPerArtist(notIgnored((await wellKnown(tag)).map(items.fromMusicBrainz)), 2).slice(0, 24)
+
+/**
+ * Last.fm's albums as MusicBrainz knows them, in the same order. It has IDs of pressings, which
+ * MusicBrainz can look up a hundred at a time. The few without one are looked up by name.
+ */
+export async function identify(listed: lastfm.Listed[], keep: (group: any) => boolean = () => true): Promise<items.BareAlbum[]> {
+  const { quote, searchAlbums } = musicbrainz
+  const name = (artist: string, title: string) => normalize(artist) + '/' + normalize(plainTitle(title))
+  const found = new Map<string, any>()
+  const ids = listed.flatMap((a) => a.releaseMbid ?? [])
+  if (ids.length) {
+    for (const group of await searchAlbums(`reid:(${ids.join(' OR ')})`, 100)) {
+      for (const release of group.releases ?? []) found.set(release.id, group)
+    }
+  }
+  const rest = listed.filter((a) => !found.has(a.releaseMbid!)).slice(0, 20)
+  if (rest.length) {
+    const query = rest.map((a) => `(releasegroup:${quote(plainTitle(a.title))} AND artist:${quote(a.artist)})`).join(' OR ')
+    for (const group of (await searchAlbums(query, 100)).reverse()) {
+      found.set(name(musicbrainz.creditName(group['artist-credit']), group.title), group)
+    }
+  }
+  // A set, as Last.fm lists remasters separately.
+  return [...new Set(listed.flatMap((a) => found.get(a.releaseMbid!) ?? found.get(name(a.artist, a.title)) ?? []))]
+    .filter((g) => ['Album', 'EP'].includes(g['primary-type']) && !g['secondary-types']?.length && keep(g))
+    .map(items.fromMusicBrainz)
+}
+
+interface Found {
+  source: string
+  albums: items.BareAlbum[]
+}
+/** Last.fm knows small genres much better, but it needs a key and may refuse. */
+async function preferLastfm(source: string, load: () => Promise<items.BareAlbum[]>, otherwise: () => Promise<Found>): Promise<Found> {
+  if (lastfm.enabled()) {
+    const albums = await load().catch(() => [])
+    if (albums.length >= MIN_SHELF) return { source, albums }
+  }
+  return otherwise()
+}
+
+async function topOf(tag: string): Promise<Found> {
+  const best = (albums: items.BareAlbum[]) =>
+    limitPerArtist(notIgnored([...new Map(albums.map((a) => [a.mbid, a])).values()]), 2).slice(0, 24)
+  return preferLastfm(
+    'Last.fm + ListenBrainz',
+    async () => {
+      const [listed, artists] = await Promise.all([lastfm.genreAlbums(tag), lastfm.genreArtists(tag)])
+      // Otherwise stars with one stray album in the genre would come first.
+      const typical = new Set(artists.slice(0, 100).map(normalize))
+      const own = listed.filter((a) => typical.has(normalize(a.artist)))
+      const albums: items.BareAlbum[] = []
+      for (let i = 0; i < own.length; i += 100) albums.push(...(await identify(own.slice(i, i + 100))))
+      return best(await byListeners(albums, `genre-lastfm:${tag.toLowerCase()}`, (a) => a.mbid))
+    },
+    async () => ({
+      source: 'MusicBrainz + ListenBrainz',
+      albums: best((await wellKnown(tag)).map(items.fromMusicBrainz)),
+    }),
+  )
+}
 
 /** How much of a genre something is: 1 if that's its main one, 0 if it isn't one of them. */
 function share(tags: listenbrainz.Tags, genre: string): number {
@@ -159,8 +220,8 @@ async function newIn(tag: string, now = Date.now()): Promise<items.BareAlbum[]> 
 }
 
 /** In an order that's different every day, but stays put during it. */
-export function shuffledToday<T extends { mbid: string }>(list: T[], day = Math.floor(Date.now() / DAY_MS)): T[] {
-  const place = new Map(list.map((a) => [a, createHash('sha256').update(`${day}:${a.mbid}`).digest('hex')]))
+export function shuffledToday<T extends { mbid?: string; artist?: string; title?: string }>(list: T[], day = Math.floor(Date.now() / DAY_MS)): T[] {
+  const place = new Map(list.map((a) => [a, createHash('sha256').update(`${day}:${a.mbid ?? `${a.artist}/${a.title}`}`).digest('hex')]))
   return [...list].sort((a, b) => place.get(a)!.localeCompare(place.get(b)!))
 }
 
@@ -174,23 +235,63 @@ async function genreShelf(title: string, source: string, albums: items.BareAlbum
   const shelf = await albumRow(title, source, albums, perArtist)
   return shelf.items.length < MIN_SHELF ? { kind: 'albums', title, source, items: [] } : shelf
 }
-const trending = async (tag: string) =>
-  without(
-    trendingIn(await listenbrainz.weeklyAlbums(), tag).map(({ plays, before, genres, artistGenres, ...album }) => album),
-    await topOf(tag),
-  )
+/** A genre's artists that are popular now, most popular first. */
+export function popularIn(artists: string[], chart: string[]): string[] {
+  const place = new Map(chart.map((name, i) => [normalize(name), i]))
+  const at = (name: string) => place.get(normalize(name))
+  return artists.filter((a) => at(a) !== undefined).sort((a, b) => at(a)! - at(b)!)
+}
+
+async function popular(tag: string, shown: items.BareAlbum[]): Promise<items.BareAlbum[]> {
+  const artists = popularIn(...(await Promise.all([lastfm.genreArtists(tag), lastfm.popularArtists()]))).slice(0, 33)
+  const lists = await Promise.all(artists.map((a) => lastfm.topAlbums(a).catch(() => [])))
+  // Each artist's albums take turns weekly. A few more than needed, as some are singles, or not in this genre.
+  const week = Math.floor(Date.now() / (7 * DAY_MS))
+  const each = Math.floor(100 / Math.max(artists.length, 1))
+  const albums = personal.interleave(lists.map((list) => shuffledToday(list, week).slice(0, each)))
+  const inGenre = (g: any) => share((g.tags ?? []).map((t: any) => ({ tag: t.name, count: t.count })), tag) > 0
+  return without(await identify(albums, inGenre), shown)
+}
+
+/** ListenBrainz knows what's on the rise, but only for big genres. The others get what's popular. */
+async function trending(tag: string): Promise<Row> {
+  const shown = (await topOf(tag)).albums
+  const rising = async () => {
+    const albums = trendingIn(await listenbrainz.weeklyAlbums(), tag)
+    return genreShelf(
+      'Trending this week',
+      'ListenBrainz',
+      without(albums.map(({ plays, before, genres, artistGenres, ...album }) => album), shown),
+      1,
+    )
+  }
+  if (!lastfm.enabled()) return rising()
+  const shelf = await rising().catch(() => undefined)
+  if (shelf?.items.length) return shelf
+  return genreShelf('Popular right now', 'Last.fm', await popular(tag, shown), 2)
+}
 
 /** In page order. */
 const GENRE_SHELVES: Record<string, (tag: string) => Promise<Row>> = {
-  top: async (tag) => albumRow('Most listened', 'MusicBrainz + ListenBrainz', await topOf(tag), 2),
-  trending: async (tag) => genreShelf('Trending this week', 'ListenBrainz', await trending(tag), 1),
+  top: async (tag) => {
+    const { source, albums } = await topOf(tag)
+    return albumRow('Most listened', source, albums, 2)
+  },
+  trending,
   new: async (tag) => genreShelf('New releases', 'MusicBrainz + ListenBrainz', await newIn(tag), 1),
   today: async (tag) => {
-    const known = (await wellKnown(tag)).filter((g) => fits(g, tag)).map(items.fromMusicBrainz)
-    const rest = without(known, await topOf(tag))
+    const shown = (await topOf(tag)).albums
+    const { source, albums } = await preferLastfm(
+      'Last.fm',
+      async () => without(await identify(shuffledToday(await lastfm.genreAlbums(tag)).slice(0, 80)), shown),
+      async () => {
+        const known = (await wellKnown(tag)).filter((g) => fits(g, tag)).map(items.fromMusicBrainz)
+        return { source: 'MusicBrainz', albums: shuffledToday(without(known, shown)) }
+      },
+    )
     // Only if it's ready, as this shelf can do without.
-    const other = (await within(trending(tag), 500)) ?? []
-    return genreShelf('Today’s picks', 'MusicBrainz', shuffledToday(without(rest, other)), 1)
+    const other = (await within(trending(tag), 500))?.items as items.BareAlbum[] | undefined
+    return genreShelf('Today’s picks', source, without(albums, other ?? []), 1)
   },
 }
 export const genreShelves = Object.keys(GENRE_SHELVES)

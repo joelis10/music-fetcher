@@ -124,3 +124,26 @@ test('today’s order stays the same all day and changes the next', () => {
   assert.equal(order(1), order(1))
   assert.notEqual(order(1), order(2))
 })
+
+test('a genre’s popular artists are in order of popularity', () => {
+  assert.deepEqual(discover.popularIn(['small', 'Big', 'Unpopular'], ['Visitor', 'Big', 'Small']), ['Big', 'small'])
+})
+
+test('Last.fm albums are found on MusicBrainz by pressing or by name, without singles', async (t) => {
+  const group = (id: string, title: string, type: string, release: string) => ({
+    id, title, 'primary-type': type, releases: [{ id: release }], 'artist-credit': [{ name: 'Band' }],
+  })
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    const query = new URL(input).searchParams.get('query')!
+    return Response.json({
+      'release-groups': query.startsWith('reid')
+        ? [group('g2', 'Two', 'Single', 'r2'), group('g1', 'One', 'Album', 'r1')]
+        : [group('g4', 'Other', 'Album', 'r4'), group('g3', 'Three', 'Album', 'r3')],
+    })
+  })
+  const found = await discover.identify([
+    { artist: 'Band', title: 'Three (Remastered)' }, { artist: 'Band', title: 'One', releaseMbid: 'r1' },
+    { artist: 'Band', title: 'Two', releaseMbid: 'r2' }, { artist: 'Band', title: 'Missing' },
+  ])
+  assert.deepEqual(found.map((a) => a.mbid), ['g3', 'g1'])
+})

@@ -62,6 +62,53 @@ export const topAlbumTitles = (artist: string): Promise<string[]> =>
     return topalbums.album.map((a: any) => a.name)
   })
 
+export interface Listed {
+  title: string
+  artist: string
+  /** Of a single pressing, not the album. Sometimes missing. */
+  releaseMbid?: string
+}
+const DAY = 86_400
+const pages = async (count: number, load: (page: string) => Promise<any[]>) =>
+  (await Promise.all(Array.from({ length: count }, (_, i) => load(String(i + 1))))).flat()
+
+/** People spell genres in several ways, such as "synth-pop" and "synthpop". Finds the most used one. */
+const spelling = (genre: string): Promise<string> =>
+  cached(`lastfm:spelling:${genre.toLowerCase()}`, 30 * DAY, async () => {
+    const words = genre.toLowerCase().split(/[\s-]+/)
+    const ways = [...new Set([genre.toLowerCase(), words.join(' '), words.join('-'), words.join('').replace('&', 'n')])]
+    const used = await Promise.all(ways.map(async (tag) => Number((await call('tag.getinfo', { tag })).tag?.reach ?? 0)))
+    return ways[used.indexOf(Math.max(...used))]
+  })
+
+/** The 500 albums that best represent a genre, according to the people who tag them. Not by popularity. */
+export const genreAlbums = (genre: string): Promise<Listed[]> =>
+  cached(`lastfm:genre-albums:2:${genre.toLowerCase()}`, 3 * DAY, async () => {
+    const tag = await spelling(genre)
+    const albums = await pages(5, async (page) => (await call('tag.gettopalbums', { tag, limit: '100', page })).albums.album)
+    return albums.map((a) => listed(a, a.artist.name))
+  })
+const listed = (a: any, artist: string): Listed => ({ title: a.name, artist, releaseMbid: a.mbid || undefined })
+
+export const genreArtists = (genre: string): Promise<string[]> =>
+  cached(`lastfm:genre-artists:2:${genre.toLowerCase()}`, 3 * DAY, async () => {
+    const tag = await spelling(genre)
+    const artists = await pages(3, async (page) => (await call('tag.gettopartists', { tag, limit: '100', page })).topartists.artist)
+    return artists.map((a) => a.name)
+  })
+
+/** The most popular artists right now, across all genres. */
+export const popularArtists = (): Promise<string[]> =>
+  cached('lastfm:popular-artists:2', DAY / 2, async () =>
+    (await pages(3, async (page) => (await call('chart.gettopartists', { limit: '1000', page })).artists.artist)).map((a) => a.name),
+  )
+
+/** An artist's ten most played albums. */
+export const topAlbums = (artist: string): Promise<Listed[]> =>
+  cached(`lastfm:top-albums:${artist.toLowerCase()}`, 14 * DAY, async () =>
+    (await call('artist.gettopalbums', { artist, limit: '10', autocorrect: '1' })).topalbums.album.map((a: any) => listed(a, artist)),
+  )
+
 export async function check() {
   await call('chart.gettopartists', { limit: '1' })
   return 'Connected'
